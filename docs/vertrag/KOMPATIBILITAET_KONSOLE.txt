@@ -1,0 +1,11 @@
+﻿> python docs/vertrag/alter_client.py <stubs-aus-v1.0>
+Alter Client (Stubs aus v1.0):
+  kennt das Feld generated_at: False
+  ListAlerts gegen Server v1.1: Status OK, 2 Alarme: ['ST-001', 'ST-002']
+  Das unbekannte Feld 2 wurde beim Lesen einfach uebersprungen.
+
+> python client/floodmonitor_client.py alerts   (neuer Client, Stubs aus v1.1)
+Stand: 01.12.2026 16:11:03
+Station  Zeit                 Pegel cm Abfluss m3/s Regen mm/h Akku %  Status      Warnstufe
+ST-001   01.12.2026 16:10:55     340.0        784.6        0.0     82  ONLINE      WARNING
+ST-002   01.12.2026 16:10:55     511.8       1179.6        0.0     82  ONLINE      CRITICAL

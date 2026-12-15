@@ -1,0 +1,115 @@
+// Vertrag zwischen Server (Java) und Client (Python) fuer den Flood Monitor.
+// Daraus erzeugt Maven beim Build die Java-Klassen, Python erzeugt seine mit grpc_tools.protoc.
+// Regel: Feldnummern nie aendern oder wiederverwenden, sonst verstehen alte Clients die Daten falsch.
+syntax = "proto3";
+
+package floodmonitor.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_package = "tgm.ac.at.floodmonitor.grpc.v1";
+option java_multiple_files = true;
+option java_outer_classname = "FloodMonitorProto";
+
+service FloodMonitorService {
+  rpc ListStations(ListStationsRequest) returns (ListStationsResponse);
+  rpc GetStation(GetStationRequest) returns (Station);
+  rpc GetLatestMeasurement(GetLatestMeasurementRequest) returns (Measurement);
+  rpc ListMeasurements(ListMeasurementsRequest) returns (ListMeasurementsResponse);
+  rpc ListAlerts(ListAlertsRequest) returns (ListAlertsResponse);
+  // Server-Streaming: liefert nur Messungen, die NACH dem Abonnieren entstehen
+  rpc SubscribeMeasurements(SubscribeMeasurementsRequest) returns (stream Measurement);
+}
+
+// ---------- Enums: Praefix + expliziter Nullwert ----------
+
+enum WarningLevel {
+  WARNING_LEVEL_UNSPECIFIED = 0; // kein Wert angegeben (bei Filtern: "nicht filtern")
+  WARNING_LEVEL_NORMAL = 1;
+  WARNING_LEVEL_WARNING = 2;
+  WARNING_LEVEL_CRITICAL = 3;
+  WARNING_LEVEL_UNKNOWN = 4;     // Domaenenzustand: keine ausreichend aktuelle Messung
+}
+
+enum StationStatus {
+  STATION_STATUS_UNSPECIFIED = 0;
+  STATION_STATUS_ONLINE = 1;
+  STATION_STATUS_MAINTENANCE = 2;
+  STATION_STATUS_OFFLINE = 3;
+}
+
+// ---------- Datenobjekte ----------
+
+message Location {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+message Station {
+  string id = 1;
+  string name = 2;
+  string river = 3;
+  Location location = 4;
+  double normal_water_level = 5;   // cm
+  double warning_water_level = 6;  // cm
+  double critical_water_level = 7; // cm
+  bool is_active = 8;
+}
+
+message Measurement {
+  string station_id = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  double water_level = 3;  // cm
+  double flow_rate = 4;    // m^3/s
+  double rainfall = 5;     // mm/h
+  double temperature = 6;  // Grad Celsius
+  int32 battery_level = 7; // %
+  StationStatus status = 8;
+  WarningLevel warning_level = 9; // nur vom Server berechnet
+}
+
+// ---------- Requests / Responses ----------
+
+message ListStationsRequest {
+  string river = 1;                // leer = nicht filtern
+  optional bool is_active = 2;     // optional: weggelassen != false
+  WarningLevel warning_level = 3;  // UNSPECIFIED = nicht filtern
+}
+
+message ListStationsResponse {
+  repeated Station stations = 1;
+}
+
+message GetStationRequest {
+  string station_id = 1; // Pflicht
+}
+
+message GetLatestMeasurementRequest {
+  string station_id = 1; // Pflicht
+}
+
+message ListMeasurementsRequest {
+  string station_id = 1;                       // Pflicht
+  google.protobuf.Timestamp from_time = 2;     // Nachricht, hat daher von selbst Presence
+  google.protobuf.Timestamp to_time = 3;       // "from" waere in Python ein Schluesselwort
+  optional int32 limit = 4;                    // weggelassen = Standardwert, 0 = ungueltig
+  WarningLevel warning_level = 5;              // UNSPECIFIED = nicht filtern
+}
+
+message ListMeasurementsResponse {
+  repeated Measurement measurements = 1;
+}
+
+message ListAlertsRequest {
+  string river = 1;                // leer = nicht filtern
+  WarningLevel warning_level = 2;  // UNSPECIFIED = WARNING und CRITICAL
+}
+
+message ListAlertsResponse {
+  repeated Measurement alerts = 1; // letzte Messung je Station mit WARNING/CRITICAL
+}
+
+message SubscribeMeasurementsRequest {
+  string station_id = 1;           // Pflicht
+  WarningLevel warning_level = 2;  // UNSPECIFIED = alle Warnstufen
+}

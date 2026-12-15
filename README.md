@@ -1,10 +1,123 @@
-# FloodMonitor — Hochwasser-Frühwarnsystem (DEZSYS_GK71)
+# FloodMonitor — Hochwasser-Frühwarnsystem (DEZSYS_GK72 gRPC)
 
-REST-Schnittstelle für ein Hochwasser-Frühwarnsystem mit **JSON- und XML-Ausgabe**,
-Messwert-**Simulation**, **Warnstufen-Berechnung**, **Webclient** und **OpenAPI-Doku**.
+Erweiterung der REST-Lösung aus GK7.1 um eine **gRPC-Schnittstelle** (Java-Server, Python-Client).
+Simulation, Repository und Warnstufen-Berechnung werden wiederverwendet, REST läuft parallel weiter.
 
-> Kurs: MidEng GK7.1 — REST, OpenAPI and Data Formats
-> Stack: Java 17, Spring Boot 3.3, Maven, jQuery, springdoc-openapi
+> Kurs: MidEng GK7.2 — gRPC Framework
+> Stack: Java 17, Spring Boot 3.3, Maven, gRPC 1.70, Protocol Buffers 3, Python 3.10
+
+## Dokumentation
+
+| Inhalt | Datei |
+|---|---|
+| Architektur, Datenmodell, Mapping/Enums, Simulations- und Warnregeln, Fehler, Deadlines/Abbruch/Aufräumen, langsame Clients | [docs/GRPC_ARCHITEKTUR.md](docs/GRPC_ARCHITEKTUR.md) |
+| Cheatsheet: Antworten auf die 13 Fragen mit Quellen | [docs/GRPC_CHEATSHEET.md](docs/GRPC_CHEATSHEET.md) |
+| Vergleich mit der REST-Lösung | [docs/REST_VS_GRPC.md](docs/REST_VS_GRPC.md) |
+| Abwärtskompatible Vertragsänderung (v1.0 → v1.1) | [docs/vertrag/VERTRAGSAENDERUNG.md](docs/vertrag/VERTRAGSAENDERUNG.md) |
+| Konsolen-Mitschnitt des Python-Clients | [docs/GRPC_KONSOLE.txt](docs/GRPC_KONSOLE.txt) |
+| Implementierungs-Log und Reflexion | [docs/GRPC_LOG.md](docs/GRPC_LOG.md) |
+| AI-Prompts | [docs/GRPC_AI_PROMPTS.md](docs/GRPC_AI_PROMPTS.md) |
+
+## Voraussetzungen
+
+> Hinweis für Demos: Der Pegel steigt in der Simulation nur (bekannte Grenze aus GK7.1). Nach längerer Laufzeit sind alle aktiven Stationen `CRITICAL`. Für eine Vorführung den Server frisch starten.
+
+- JDK 17 (`JAVA_HOME` gesetzt). Maven muss nicht installiert sein, der Wrapper `mvnw` lädt es.
+- Python 3.10 oder neuer.
+- Kein manuelles `protoc`: Maven erzeugt den Java-Code beim Build, der Python-Client erzeugt seine Stubs beim ersten Start selbst.
+
+## Server starten
+
+```bash
+.\mvnw.cmd clean verify        # Windows/PowerShell; erzeugt Code aus der .proto, 41 Tests
+.\mvnw.cmd spring-boot:run     # gRPC auf 9090, REST + Webclient auf 8080
+# Linux/macOS/Git Bash: ./mvnw clean verify und ./mvnw spring-boot:run
+```
+
+Konfiguration in `src/main/resources/application.properties` (keine Zugangsdaten nötig):
+
+```properties
+grpc.port=9090                      # gRPC-Port
+simulation.interval=10000           # neue Messung alle 10 s
+warning.max-age-seconds=900         # aelter = veraltet -> Warnstufe UNKNOWN
+subscription.queue-capacity=100     # Puffer je Abo, voll -> RESOURCE_EXHAUSTED
+```
+
+Jeder Wert lässt sich beim Start überschreiben, z. B. `.\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments="--grpc.port=9191 --simulation.interval=3000"`.
+
+## Client starten (separat, zweites Terminal)
+
+```bash
+py -3.10 -m venv .venv                                   # einmalig
+.venv/Scripts/python -m pip install -r client/requirements.txt   # einmalig
+.venv/Scripts/python client/floodmonitor_client.py --help
+```
+
+Server-Adresse: `--host`/`--port` oder die Umgebungsvariablen `FLOODMONITOR_HOST`/`FLOODMONITOR_PORT` (Standard `localhost:9090`). Unary-Deadline: `--timeout` (Standard 5 s).
+
+| Befehl | RPC |
+|---|---|
+| `stations [--river Donau] [--active true\|false] [--level critical]` | `ListStations` |
+| `station ST-001` | `GetStation` |
+| `latest ST-001` | `GetLatestMeasurement` |
+| `history ST-002 [--from 2026-12-01T10:00] [--to ...] [--limit 5] [--level warning]` | `ListMeasurements` |
+| `alerts [--river Donau] [--level critical]` | `ListAlerts` |
+| `subscribe ST-001 [--level critical] [--seconds 30]` | `SubscribeMeasurements` (Strg+C beendet nur das Abo) |
+
+### Beispiele (Auszug aus [docs/GRPC_KONSOLE.txt](docs/GRPC_KONSOLE.txt))
+
+```
+> python client/floodmonitor_client.py stations --active false
+ST-003  Station Innsbruck Inn  (Fluss: Inn, inaktiv)
+    Ort: 47.2692, 11.4041   Pegel normal/Warnung/kritisch: 150/280/420 cm
+
+> python client/floodmonitor_client.py station ST-999
+Fehler NOT_FOUND: Station ST-999 wurde nicht gefunden
+
+> python client/floodmonitor_client.py history ST-001 --limit 0
+Fehler INVALID_ARGUMENT: Ungueltiges limit: erlaubt ist 1 bis 1000
+
+> python client/floodmonitor_client.py subscribe ST-001 --seconds 25
+Abo fuer ST-001 gestartet, warte auf neue Messungen (Strg+C beendet) ...
+Station  Zeit                 Pegel cm Abfluss m3/s Regen mm/h Akku %  Status      Warnstufe
+ST-001   01.12.2026 16:11:25     358.4        826.1       22.8     80  ONLINE      WARNING
+ST-001   01.12.2026 16:11:35     377.5        872.6       23.9     80  ONLINE      WARNING
+ST-001   01.12.2026 16:11:45     376.6        869.6        0.0     79  ONLINE      WARNING
+Abo beendet: Zeit von 25.0 s abgelaufen.
+```
+
+### Inspektion mit grpcurl (optional)
+
+Der Server hat keine Reflection; `grpcurl` liest den Vertrag direkt aus der `.proto`:
+
+```bash
+grpcurl -plaintext -import-path src/main/proto -proto flood_monitor.proto list
+grpcurl -plaintext -import-path src/main/proto -proto flood_monitor.proto \
+  -d '{"station_id":"ST-001"}' localhost:9090 floodmonitor.v1.FloodMonitorService/GetStation
+grpcurl -plaintext -import-path src/main/proto -proto flood_monitor.proto \
+  -d '{"station_id":"ST-002","limit":3}' localhost:9090 floodmonitor.v1.FloodMonitorService/ListMeasurements
+```
+
+## In IntelliJ
+
+1. **File → Open** → Ordner `floodmonitor-grpc` (die `pom.xml` darin) → als Maven-Projekt öffnen. Unter **File → Project Structure → SDK** das **JDK 17** wählen (nicht 24/25).
+2. Rechts **Maven** → `Lifecycle` → Doppelklick auf **`compile`**. Danach kennt IntelliJ die generierten Klassen (`target/generated-sources/protobuf` wird automatisch als Quellordner eingebunden; sonst Maven-Fenster → **Reload All Maven Projects**).
+3. Server: `FloodmonitorApplication` öffnen → grüner Pfeil → **Run**. Im Log: `gRPC-Server laeuft auf Port 9090`.
+4. Tests: Rechtsklick auf `src/test/java` → **Run 'All Tests'** (41 Tests).
+5. Client im IntelliJ-Terminal (**View → Tool Windows → Terminal**):
+   ```powershell
+   .venv\Scripts\python client\floodmonitor_client.py stations
+   .venv\Scripts\python client\floodmonitor_client.py subscribe ST-001
+   ```
+   Das Abo mit **Strg+C** beenden, der Server läuft weiter.
+
+## Tests
+
+`src/test/java/tgm/ac/at/floodmonitor/grpc/FloodMonitorGrpcTest.java`: 24 Integrationstests über die generierten Stubs gegen einen In-Process-Server (echter Service, Interceptor, Mapper, Repository), mit steuerbarer Uhr und ohne automatischen Simulator. Sie decken alle Pflichtfälle ab: Stationen abrufen, `NOT_FOUND`, letzte Messung, Zeitraum, `from > to`, `is_active` weggelassen vs. `false`, Warnstufen-Grenzen, veraltete Messungen, Standard-`limit` und ungültige Werte, leere Liste, Abo mit mehreren Messungen, Filter im Abo, Abbruch mit Aufräumen, `DEADLINE_EXCEEDED` (absichtlich verzögerter Unary-Aufruf und Abo mit Deadline), langsamer Client (`RESOURCE_EXHAUSTED`), Mapping von Zeitstempeln und Enums. Dazu die 17 REST-Tests aus GK7.1.
+
+---
+
+# Teil GK7.1: REST
 
 ## Schnellstart
 

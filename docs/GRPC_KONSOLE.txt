@@ -1,0 +1,76 @@
+﻿
+> python client/floodmonitor_client.py stations
+ST-001  Station Wien Donau  (Fluss: Donau, aktiv)
+    Ort: 48.2082, 16.3738   Pegel normal/Warnung/kritisch: 200/300/500 cm
+ST-002  Station Linz Donau  (Fluss: Donau, aktiv)
+    Ort: 48.3069, 14.2858   Pegel normal/Warnung/kritisch: 180/320/480 cm
+ST-003  Station Innsbruck Inn  (Fluss: Inn, inaktiv)
+    Ort: 47.2692, 11.4041   Pegel normal/Warnung/kritisch: 150/280/420 cm
+
+> python client/floodmonitor_client.py stations --active false
+ST-003  Station Innsbruck Inn  (Fluss: Inn, inaktiv)
+    Ort: 47.2692, 11.4041   Pegel normal/Warnung/kritisch: 150/280/420 cm
+
+> python client/floodmonitor_client.py stations --level critical
+ST-002  Station Linz Donau  (Fluss: Donau, aktiv)
+    Ort: 48.3069, 14.2858   Pegel normal/Warnung/kritisch: 180/320/480 cm
+
+> python client/floodmonitor_client.py station ST-001
+ST-001  Station Wien Donau  (Fluss: Donau, aktiv)
+    Ort: 48.2082, 16.3738   Pegel normal/Warnung/kritisch: 200/300/500 cm
+
+> python client/floodmonitor_client.py latest ST-001
+Station  Zeit                 Pegel cm Abfluss m3/s Regen mm/h Akku %  Status      Warnstufe
+ST-001   01.12.2026 16:11:55     377.3        870.8        9.7     79  ONLINE      WARNING
+
+> python client/floodmonitor_client.py history ST-002 --limit 4
+Station  Zeit                 Pegel cm Abfluss m3/s Regen mm/h Akku %  Status      Warnstufe
+ST-002   01.12.2026 16:11:25     513.0       1183.9        0.0     80  ONLINE      CRITICAL
+ST-002   01.12.2026 16:11:35     513.0       1180.8        0.0     79  ONLINE      CRITICAL
+ST-002   01.12.2026 16:11:45     514.6       1188.5        0.0     79  ONLINE      CRITICAL
+ST-002   01.12.2026 16:11:55     513.1       1183.6        0.0     79  ONLINE      CRITICAL
+
+> python client/floodmonitor_client.py alerts
+Stand: 01.12.2026 16:11:58
+Station  Zeit                 Pegel cm Abfluss m3/s Regen mm/h Akku %  Status      Warnstufe
+ST-001   01.12.2026 16:11:55     377.3        870.8        9.7     79  ONLINE      WARNING
+ST-002   01.12.2026 16:11:55     513.1       1183.6        0.0     79  ONLINE      CRITICAL
+
+> python client/floodmonitor_client.py alerts --river Inn
+Stand: 01.12.2026 16:11:58
+Keine aktuellen Warnungen.
+
+> python client/floodmonitor_client.py station ST-999
+Fehler NOT_FOUND: Station ST-999 wurde nicht gefunden
+
+> python client/floodmonitor_client.py latest ST-003
+Fehler NOT_FOUND: Fuer Station ST-003 liegt keine Messung vor
+
+> python client/floodmonitor_client.py history ST-001 --limit 0
+Fehler INVALID_ARGUMENT: Ungueltiges limit: erlaubt ist 1 bis 1000
+
+> python client/floodmonitor_client.py alerts --level normal
+Fehler INVALID_ARGUMENT: Alarme gibt es nur fuer WARNING oder CRITICAL
+
+> python client/floodmonitor_client.py subscribe ST-001 --seconds 25
+Abo fuer ST-001 gestartet, warte auf neue Messungen (Strg+C beendet) ...
+Station  Zeit                 Pegel cm Abfluss m3/s Regen mm/h Akku %  Status      Warnstufe
+ST-001   01.12.2026 16:12:05     377.4        870.4        0.0     78  ONLINE      WARNING
+ST-001   01.12.2026 16:12:15     376.4        866.3        0.0     78  ONLINE      WARNING
+ST-001   01.12.2026 16:12:25     374.5        863.5        0.0     78  ONLINE      WARNING
+Abo beendet: Zeit von 25.0 s abgelaufen.
+
+> Abbruch mit Strg+C (python client/floodmonitor_client.py subscribe ST-002, nach 5 s Strg+C)
+Abo fuer ST-002 gestartet, warte auf neue Messungen (Strg+C beendet) ...
+Station  Zeit                 Pegel cm Abfluss m3/s Regen mm/h Akku %  Status      Warnstufe
+ST-002   01.12.2026 16:22:10     582.1       1341.1        0.5     84  ONLINE      CRITICAL
+ST-002   01.12.2026 16:22:12     582.7       1341.9        0.0     84  ONLINE      CRITICAL
+Abo beendet (abgebrochen).
+
+Abo beendet (Strg+C). Der Server laeuft weiter.
+
+Server-Log dazu (Abo wird bei Abbruch und bei abgelaufener Deadline abgemeldet):
+16:22:09.986 INFO FloodMonitorGrpcService : Abo fuer ST-002 gestartet, aktive Abos: 1
+16:22:14.183 INFO FloodMonitorGrpcService : Abo fuer ST-002 beendet, aktive Abos: 0
+16:22:15.689 INFO FloodMonitorGrpcService : Abo fuer ST-001 gestartet, aktive Abos: 1
+16:22:18.693 INFO FloodMonitorGrpcService : Abo fuer ST-001 beendet, aktive Abos: 0      (subscribe ST-001 --seconds 3)
