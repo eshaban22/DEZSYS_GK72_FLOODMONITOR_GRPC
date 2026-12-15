@@ -12,9 +12,12 @@
 	<artifactId>floodmonitor</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>floodmonitor</name>
-	<description>Flood Monitor REST Service</description>
+	<description>Flood Monitor REST + gRPC Service</description>
 	<properties>
 		<java.version>17</java.version>
+		<!-- gleiche Versionen wie Michelers HelloWorld-Vorlage; protoc passt zur protobuf-java-Version von grpc 1.70 -->
+		<grpc.version>1.70.0</grpc.version>
+		<protoc.version>3.25.5</protoc.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -47,10 +50,68 @@
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>2.6.0</version>
 		</dependency>
+
+		<!-- gRPC: HTTP/2-Transport, Protobuf-Nachrichten, Stubs -->
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-netty-shaded</artifactId>
+			<version>${grpc.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-protobuf</artifactId>
+			<version>${grpc.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-stub</artifactId>
+			<version>${grpc.version}</version>
+		</dependency>
+		<dependency>
+			<!-- fuer @Generated im erzeugten Code ab Java 9 -->
+			<groupId>org.apache.tomcat</groupId>
+			<artifactId>annotations-api</artifactId>
+			<version>6.0.53</version>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<!-- In-Process-Server/Channel fuer Integrationstests -->
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-inprocess</artifactId>
+			<version>${grpc.version}</version>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 	<build>
+		<extensions>
+			<!-- erkennt das Betriebssystem, damit Maven das passende protoc laedt -->
+			<extension>
+				<groupId>kr.motd.maven</groupId>
+				<artifactId>os-maven-plugin</artifactId>
+				<version>1.7.1</version>
+			</extension>
+		</extensions>
 		<plugins>
+			<plugin>
+				<!-- erzeugt beim Build Java-Klassen und gRPC-Stubs aus src/main/proto -->
+				<groupId>org.xolstice.maven.plugins</groupId>
+				<artifactId>protobuf-maven-plugin</artifactId>
+				<version>0.6.1</version>
+				<configuration>
+					<protocArtifact>com.google.protobuf:protoc:${protoc.version}:exe:${os.detected.classifier}</protocArtifact>
+					<pluginId>grpc-java</pluginId>
+					<pluginArtifact>io.grpc:protoc-gen-grpc-java:${grpc.version}:exe:${os.detected.classifier}</pluginArtifact>
+				</configuration>
+				<executions>
+					<execution>
+						<goals>
+							<goal>compile</goal>
+							<goal>compile-custom</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>

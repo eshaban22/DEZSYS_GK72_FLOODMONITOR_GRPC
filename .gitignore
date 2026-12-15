@@ -37,3 +37,8 @@ target/
 ### IntelliJ ###
 .idea/
 *.iml
+
+### Python (venv und generierte Stubs, werden aus der .proto neu erzeugt) ###
+.venv/
+__pycache__/
+client/generated/
