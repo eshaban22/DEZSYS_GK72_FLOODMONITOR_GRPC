@@ -1,11 +1,14 @@
 package tgm.ac.at.floodmonitor.service;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import tgm.ac.at.floodmonitor.exception.InvalidRequestException;
 import tgm.ac.at.floodmonitor.exception.StationNotFoundException;
 import tgm.ac.at.floodmonitor.model.*;
 import tgm.ac.at.floodmonitor.repository.DataRepository;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -27,9 +30,15 @@ import java.util.stream.Collectors;
 public class FloodMonitorService {
 
     private final DataRepository repository;
+    private final Clock clock;
+    /** Ab diesem Alter gilt die letzte Messung als veraltet, die Warnstufe ist dann UNKNOWN. */
+    private final Duration maxMeasurementAge;
 
-    public FloodMonitorService(DataRepository repository) {
+    public FloodMonitorService(DataRepository repository, Clock clock,
+                               @Value("${warning.max-age-seconds:900}") long maxAgeSeconds) {
         this.repository = repository;
+        this.clock = clock;
+        this.maxMeasurementAge = Duration.ofSeconds(maxAgeSeconds);
     }
 
     /* ---------- Stationen (Punkt 4) ---------- */
@@ -81,13 +90,16 @@ public class FloodMonitorService {
 
     /* ---------- Warnungen (Punkt 4) ---------- */
 
+    /** Alarm = letzte Messung einer Station mit wirksamer Warnstufe WARNING oder CRITICAL (nicht veraltet). */
     public List<Measurement> getAlerts(WarningLevel warningLevel, String river) {
         return repository.getAllStations().stream()
                 .filter(s -> river == null || s.getRiver().equalsIgnoreCase(river))
                 .map(s -> repository.getLatestMeasurementForStation(s.getId()).orElse(null))
-                .filter(m -> m != null && m.getWarningLevel() != null
-                        && m.getWarningLevel() != WarningLevel.NORMAL
-                        && m.getWarningLevel() != WarningLevel.UNKNOWN)
+                .filter(m -> m != null)
+                .filter(m -> {
+                    WarningLevel level = effectiveWarningLevel(m);
+                    return level == WarningLevel.WARNING || level == WarningLevel.CRITICAL;
+                })
                 .filter(m -> warningLevel == null || m.getWarningLevel() == warningLevel)
                 .collect(Collectors.toList());
     }
@@ -130,11 +142,25 @@ public class FloodMonitorService {
     }
 
     public WarningLevel latestWarningLevel(String stationId) {
-        Optional<Measurement> latest = repository.getLatestMeasurementForStation(stationId);
-        if (latest.isEmpty() || latest.get().getWarningLevel() == null) {
+        return repository.getLatestMeasurementForStation(stationId)
+                .map(this::effectiveWarningLevel)
+                .orElse(WarningLevel.UNKNOWN);
+    }
+
+    /**
+     * Wirksame Warnstufe einer Messung: die gespeicherte Stufe, ausser die Messung ist
+     * veraltet (aelter als warning.max-age-seconds) oder hat keine Stufe -> UNKNOWN.
+     */
+    public WarningLevel effectiveWarningLevel(Measurement m) {
+        if (m.getWarningLevel() == null || isOutdated(m)) {
             return WarningLevel.UNKNOWN;
         }
-        return latest.get().getWarningLevel();
+        return m.getWarningLevel();
+    }
+
+    /** Veraltet = strikt aelter als die erlaubte Dauer (genau an der Grenze noch gueltig). */
+    public boolean isOutdated(Measurement m) {
+        return m.getTimestamp().isBefore(clock.instant().minus(maxMeasurementAge));
     }
 
     /* ---------- Hilfsmethoden ---------- */
