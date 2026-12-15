@@ -35,7 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "simulation.enabled=false"
+        "simulation.enabled=false",
+        "grpc.port=0" // freier Zufallsport, kein Konflikt mit laufendem Server auf 9090
 })
 class StationControllerTest {
 
